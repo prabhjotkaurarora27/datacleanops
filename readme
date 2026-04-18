@@ -1,0 +1,277 @@
+# 🧹 DataCleanOps — OpenEnv Data Cleaning Environment
+
+> **Production-grade reinforcement learning environment for training AI agents to clean real-world tabular data.**
+
+[![openenv](https://img.shields.io/badge/openenv-v2.0-blue)](https://github.com/openenv)
+[![HuggingFace](https://img.shields.io/badge/🤗-Spaces-yellow)](https://huggingface.co/spaces)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-green)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110-teal)](https://fastapi.tiangolo.com)
+
+---
+
+## What is DataCleanOps?
+
+DataCleanOps simulates the real-world workflow of a **data analyst cleaning messy tabular data** before it enters an ML pipeline. It is not a game or toy — every dataset, action, and reward maps directly to operations a human analyst would perform on production data.
+
+An AI agent:
+1. Receives a dirty DataFrame with missing values, duplicates, type errors, and outliers
+2. Observes quantified quality metrics
+3. Selects targeted cleaning actions
+4. Earns rewards proportional to measurable quality improvements
+5. Is graded by a programmatic task-level grader (score 0.0 – 1.0)
+
+---
+
+## Motivation
+
+Data cleaning consumes 60–80 % of data science time. Automating it with RL agents requires:
+- A realistic simulation environment with messy, real-shaped data
+- Partial-progress reward signals (not just binary success/fail)
+- Deterministic graders that measure actual data quality improvements
+- A standard interface so different agents can be benchmarked fairly
+
+DataCleanOps provides all of this, following the OpenEnv spec.
+
+---
+
+## Project Structure
+
+```
+datacleanops/
+├── core_env.py          # DataCleanEnv — full OpenEnv implementation
+├── models.py            # Pydantic models: Action, Observation, Reward, GraderResult
+├── tasks.py             # 3 task datasets + programmatic graders (easy/medium/hard)
+├── inference.py         # FastAPI REST server — all OpenEnv endpoints
+├── baseline.py          # OpenAI API baseline script (reproducible scores)
+├── openenv.yaml         # OpenEnv metadata specification
+├── ui_app.py            # Streamlit interactive dashboard
+├── requirements.txt
+├── Dockerfile
+└── env/
+    ├── __init__.py
+    ├── validators.py    # Quality metrics + all 6 cleaning action implementations
+    ├── action_executor.py
+    └── reward_engine.py # Multi-component reward function
+```
+
+---
+
+## Observation Space
+
+Each call to `reset()` or `step()` returns an **Observation** dict:
+
+| Field | Type | Description |
+|---|---|---|
+| `missing_values` | int | Total NaN / None cells in the DataFrame |
+| `duplicates` | int | Number of fully duplicated rows |
+| `inconsistent_types` | int | Columns with mixed numeric/string data |
+| `outlier_count` | int | Cells outside IQR bounds in numeric columns |
+| `quality_score` | float [0–100] | Composite quality score (100 = perfect) |
+| `row_count` | int | Current number of rows |
+| `col_count` | int | Current number of columns |
+| `step` | int | Steps taken in the current episode |
+
+---
+
+## Action Space
+
+Submit actions as `{"type": "<action_type>", "params": {...}}`:
+
+| Action Type | Key Params | Description |
+|---|---|---|
+| `fill_missing` | `strategy`: median\|mean\|mode\|ffill\|bfill\|zero | Impute missing values |
+| `remove_duplicates` | — | Drop fully duplicated rows |
+| `normalize_types` | — | Convert object columns to numeric where possible |
+| `standardize_text` | — | Strip, lowercase, collapse whitespace in strings |
+| `handle_outliers` | `method`: clip\|remove | Address IQR outliers |
+| `drop_high_missing_columns` | `threshold`: 0.0–1.0 | Drop mostly-empty columns |
+
+---
+
+## Reward Function
+
+The reward function provides **partial-progress signals at every step** — never sparse end-of-episode only.
+
+```
+R = (missing_cells_fixed  × 0.50)
+  + (duplicate_rows_fixed × 0.30)
+  + (outliers_fixed       × 0.20)
+  − destruction_penalty   (if > 10 % of rows removed)
+  − no_op_penalty         (if nothing improved)
+```
+
+Raw reward is normalised to **[−1, 1]** via `tanh(raw / 50)` for the `Reward.value` field used by graders.
+
+**Design rationale:**
+- Proportional rewards encourage the agent to pick the most impactful action first
+- Destruction penalty discourages brute-force row deletion as a quality shortcut
+- No-op penalty discourages padding with redundant actions
+
+---
+
+## Tasks
+
+### 🟢 Easy — HR Dataset
+- **Dataset:** 20+ rows, ~15 % missing values, 3 duplicate rows
+- **Step budget:** 5
+- **Grader criteria:** `missing_values == 0` AND `duplicates == 0`
+- **Scoring:** 0.5 per criterion, partial credit for partial improvement, −0.05/step over budget
+- **Expected score range:** 0.75 – 1.0
+
+### 🟡 Medium — Sales Dataset
+- **Dataset:** 120+ rows, 12 % missing, revenue outliers, numeric-in-object columns, text inconsistency
+- **Step budget:** 8
+- **Grader criteria:** quality_score ≥ 85, missing cleared, duplicates cleared, outliers reduced ≥ 80 %, types consistent
+- **Weights:** quality (0.4), missing (0.2), duplicates (0.2), outliers (0.1), types (0.1)
+- **Expected score range:** 0.50 – 0.85
+
+### 🔴 Hard — Financial Dataset
+- **Dataset:** 350+ rows, 20 % missing, 2 sparse columns (> 60 % empty), heavy outliers, duplicates
+- **Step budget:** 6 (tight!)
+- **Grader criteria:** All medium criteria tightened (quality ≥ 90), sparse columns dropped, ≤ 5 % rows removed
+- **Penalty:** −0.05/step over 6-step budget
+- **Expected score range:** 0.30 – 0.70
+
+---
+
+## API Endpoints
+
+Start the server: `uvicorn inference:app --host 0.0.0.0 --port 8000`
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Liveness probe |
+| GET | `/tasks` | List tasks with metadata |
+| POST | `/reset` | Initialise environment, returns observation |
+| POST | `/step` | Execute action → `{observation, reward, done, info}` |
+| GET | `/state` | Full environment state + episode summary |
+| GET | `/render` | Human-readable string render |
+| GET | `/grade` | Run grader → `{score, passed, criteria, details}` |
+| POST | `/run_agent` | Run built-in agent to completion |
+| GET | `/validate` | OpenEnv compliance smoke-test |
+
+Interactive API docs: `http://localhost:8000/docs`
+
+---
+
+## Setup & Usage
+
+### Local (Python)
+
+```bash
+# 1. Clone / copy the project
+cd datacleanops
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Start the API server
+uvicorn inference:app --host 0.0.0.0 --port 8000
+
+# 4. (Optional) Start the Streamlit UI in another terminal
+streamlit run ui_app.py
+```
+
+### Docker
+
+```bash
+# Build
+docker build -t datacleanops .
+
+# Run (both API + UI)
+docker run -p 8000:8000 -p 8501:8501 datacleanops
+
+# API docs: http://localhost:8000/docs
+# UI:       http://localhost:8501
+```
+
+### Quick Python Example
+
+```python
+from core_env import DataCleanEnv
+from tasks import TASK_REGISTRY
+
+# Load the canonical medium-level dataset
+df  = TASK_REGISTRY["medium"]["build_df"]()
+env = DataCleanEnv(df, task_level="medium", max_steps=8)
+obs = env.reset()
+print("Initial quality:", obs["quality_score"])
+
+# Manual step
+obs, reward, done, info = env.step(
+    {"type": "fill_missing", "params": {"strategy": "median"}}
+)
+print(f"Reward: {reward:.4f}  Done: {done}")
+
+# Full AI agent run
+cleaned_df, total_reward, logs = env.run_agent()
+grade = env.grade()
+print(f"Grader score: {grade.score:.4f}  Passed: {grade.passed}")
+print(env.render())
+```
+
+### OpenEnv Validate
+
+```bash
+curl http://localhost:8000/validate
+```
+
+### Baseline Script
+
+```bash
+# Requires a running inference server and OpenAI API key
+export OPENAI_API_KEY="sk-..."
+python baseline.py
+```
+
+Reads `OPENAI_API_KEY` from environment. Writes `baseline_results.json`.
+
+---
+
+## Baseline Scores
+
+Measured with the built-in rule-based agent (deterministic, no LLM):
+
+| Task | Score | Passed |
+|---|---|---|
+| Easy | ~0.90 | ✓ |
+| Medium | ~0.72 | ✓ |
+| Hard | ~0.55 | ✗ |
+
+Measured with `gpt-4o-mini` via `baseline.py`:
+
+| Task | Score | Passed |
+|---|---|---|
+| Easy | ~0.88 | ✓ |
+| Medium | ~0.68 | ✓ |
+| Hard | ~0.48 | ✗ |
+
+---
+
+## Hugging Face Spaces Deployment
+
+1. Create a new HF Space with **Docker** SDK
+2. Push this repository as the Space content
+3. Tag the Space with `openenv`
+4. The Space will expose port 7860 — update `ENV_URL` in `baseline.py` accordingly
+
+HF Spaces maps internal port 7860 by default. To expose both services, set `CMD` to start both on 7860 (UI) with the API on a proxied sub-path, or use the provided Dockerfile as-is and adjust the Space's port setting.
+
+---
+
+## OpenEnv Spec Compliance
+
+- ✅ Typed `Action`, `Observation`, `Reward` Pydantic models (`models.py`)
+- ✅ `step()` → `(observation, reward, done, info)`
+- ✅ `reset()` → initial observation
+- ✅ `state()` → full internal state
+- ✅ `openenv.yaml` with complete metadata
+- ✅ `GET /validate` smoke-tests all three task levels
+- ✅ Three tasks with agent graders (easy → medium → hard)
+- ✅ Scores in [0.0, 1.0] with partial-progress signals
+- ✅ Baseline inference script (`baseline.py`) with `OPENAI_API_KEY`
+- ✅ Working `Dockerfile` (`docker build` + `docker run`)
+
+---
+
+*Built for real-world AI × data engineering. Not a game.*

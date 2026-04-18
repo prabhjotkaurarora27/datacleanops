@@ -1,0 +1,86 @@
+[
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 11:59"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:04"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:05"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:05"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:05"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:05"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:05"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:07"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:08"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "canonical_medium",
+    "time": "2026-04-12 12:14"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "Delinquency_prediction_dataset.xlsx",
+    "time": "2026-04-12 12:18"
+  },
+  {
+    "score": 0.9,
+    "quality": 100.0,
+    "task": "medium",
+    "dataset": "Delinquency_prediction_dataset.xlsx",
+    "time": "2026-04-12 12:33"
+  }
+]
